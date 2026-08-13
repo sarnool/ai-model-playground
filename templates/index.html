@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LiteLLM Playground</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  </head>
+  <body>
+    <main class="container">
+      <h1>LLM Playground</h1>
+      <form id="llm-form">
+        <div class="grid">
+          <label>
+            Provider
+            <select name="provider" required>
+              {% for provider in providers %}
+              <option value="{{ provider }}">{{ provider }}</option>
+              {% endfor %}
+            </select>
+          </label>
+
+          <label>
+            Model ID
+            <input type="text" name="model_id" placeholder="gpt-4o-mini" required />
+          </label>
+
+          <label>
+            Temperature
+            <input type="number" name="temperature" min="0" max="2" step="0.1" value="0.2" />
+          </label>
+
+          <label>
+            Max Tokens
+            <input type="number" name="max_tokens" min="1" step="1" value="512" />
+          </label>
+        </div>
+
+        <label>
+          System Prompt
+          <textarea name="system_prompt" rows="4">You are a helpful assistant.</textarea>
+        </label>
+
+        <label>
+          User Prompt
+          <textarea name="user_prompt" rows="6" placeholder="Enter your prompt here..." required></textarea>
+        </label>
+
+        <button type="submit">Submit</button>
+      </form>
+
+      <section id="response-panel" class="response-panel hidden">
+        <h2>Response</h2>
+        <pre id="response-output"></pre>
+      </section>
+    </main>
+
+    <script>
+      const form = document.getElementById('llm-form');
+      const responsePanel = document.getElementById('response-panel');
+      const responseOutput = document.getElementById('response-output');
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+
+        const formData = new FormData(form);
+        const submitButton = form.querySelector('button[type="submit"]');
+        submitButton.disabled = true;
+        submitButton.textContent = 'Calling model...';
+
+        try {
+          const response = await fetch('/generate', {
+            method: 'POST',
+            body: formData,
+          });
+
+          const result = await response.json();
+
+          if (!response.ok) {
+            throw new Error(result.error || 'Request failed');
+          }
+
+          responseOutput.textContent = result.output || 'No output returned.';
+          responsePanel.classList.remove('hidden');
+        } catch (error) {
+          responseOutput.textContent = error.message;
+          responsePanel.classList.remove('hidden');
+        } finally {
+          submitButton.disabled = false;
+          submitButton.textContent = 'Submit';
+        }
+      });
+    </script>
+  </body>
+</html>

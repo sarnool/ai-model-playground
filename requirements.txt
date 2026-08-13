@@ -1,0 +1,3 @@
+# Source dependency constraints for backend. For reproducible installs, prefer requirements.lock.txt.
+Flask>=3.0.0
+litellm
