@@ -16,7 +16,7 @@ This project is a very simple web app built with Flask. It lets you:
 ### 1) Open a terminal in the project folder
 
 ```bash
-cd "c:\Users\sohel.arnool\OneDrive - NCS AU PTY LTD\Sohel\apps\ai-model-playground"
+cd to "ai-model-playground"
 ```
 
 ### 2) Create a virtual environment
@@ -51,6 +51,10 @@ If your machine has SSL certificate issues while installing packages, use this i
 
 ```bash
 python -m pip install --trusted-host pypi.org --trusted-host files.pythonhosted.org -r requirements.txt
+```
+To upgrade:
+```bash
+pip install --upgrade -r requirements.txt --trusted-host pypi.org --trusted-host files.pythonhosted.org 
 ```
 
 If the package install still fails because of the SSL issue, install the packages directly like this:

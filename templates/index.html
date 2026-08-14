@@ -7,13 +7,13 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
   </head>
   <body>
-    <main class="container">
-      <h1>LLM Playground</h1>
-      <form id="llm-form">
-        <div class="grid">
+    <div class="page">
+      <aside class="sidebar">
+        <h2 class="sidebar-title">Settings</h2>
+        <form id="llm-form">
           <label>
-            Provider
-            <select name="provider" required>
+            Provider <span class="required">*</span>
+            <select name="provider" id="provider-select" required>
               {% for provider in providers %}
               <option value="{{ provider }}">{{ provider }}</option>
               {% endfor %}
@@ -21,69 +21,349 @@
           </label>
 
           <label>
-            Model ID
-            <input type="text" name="model_id" placeholder="gpt-4o-mini" required />
+            Model ID <span class="required">*</span>
+            <select name="model_id" id="model-select" required>
+              <option value="">Loading models...</option>
+            </select>
           </label>
 
           <label>
-            Temperature
-            <input type="number" name="temperature" min="0" max="2" step="0.1" value="0.2" />
+            <span class="label-with-hint">
+              Temperature
+              <span class="hint" title="If left blank, default 0.2 will be used">?</span>
+            </span>
+            <input type="number" name="temperature" min="0" max="2" step="0.1" placeholder="default: 0.2" />
           </label>
 
           <label>
-            Max Tokens
-            <input type="number" name="max_tokens" min="1" step="1" value="512" />
+            <span class="label-with-hint">
+              Max Tokens
+              <span class="hint" title="If left blank, default 512 will be used">?</span>
+            </span>
+            <input type="number" name="max_tokens" min="1" step="1" placeholder="default: 512" />
           </label>
+
+          <label class="checkbox-field">
+            <span>Streaming</span>
+            <input type="checkbox" name="stream" id="stream-toggle" />
+          </label>
+
+          <button type="button" id="api-keys-button" class="sidebar-secondary-btn">API Keys</button>
+        </form>
+      </aside>
+
+      <div id="api-keys-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="api-keys-title">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h2 id="api-keys-title">API Keys</h2>
+            <button type="button" id="api-keys-close" class="modal-close" aria-label="Close">x</button>
+          </div>
+          <p class="modal-note">Leave any field blank to use values from environment variables.</p>
+          <form id="api-keys-form" autocomplete="off">
+            <label>
+              OpenAI API Key
+              <input type="password" name="openai_api_key" placeholder="sk-..." />
+            </label>
+            <label>
+              Google API Key
+              <input type="password" name="google_api_key" placeholder="AIza..." />
+            </label>
+            <label>
+              Anthropic API Key
+              <input type="password" name="anthropic_api_key" placeholder="sk-ant-..." />
+            </label>
+            <label>
+              Azure API Key
+              <input type="password" name="azure_api_key" placeholder="Azure key" />
+            </label>
+            <label>
+              Groq API Key
+              <input type="password" name="groq_api_key" placeholder="gsk_..." />
+            </label>
+            <label>
+              Ollama API Key (optional)
+              <input type="password" name="ollama_api_key" placeholder="Optional" />
+            </label>
+            <div class="modal-actions">
+              <button type="button" id="api-keys-cancel" class="modal-secondary-btn">Close</button>
+              <button type="button" id="api-keys-apply" class="modal-primary-btn">Apply</button>
+            </div>
+          </form>
         </div>
+      </div>
 
-        <label>
-          System Prompt
-          <textarea name="system_prompt" rows="4">You are a helpful assistant.</textarea>
-        </label>
+      <main class="main-area">
+        <h1>LLM Playground</h1>
+        <form id="prompt-form">
+          <label>
+            System Prompt
+            <textarea name="system_prompt" rows="4">You are a helpful assistant.</textarea>
+          </label>
 
-        <label>
-          User Prompt
-          <textarea name="user_prompt" rows="6" placeholder="Enter your prompt here..." required></textarea>
-        </label>
+          <label>
+            User Prompt
+            <textarea name="user_prompt" rows="6" placeholder="Enter your prompt here..." required></textarea>
+          </label>
 
-        <button type="submit">Submit</button>
-      </form>
+          <button type="submit">Submit</button>
+        </form>
 
-      <section id="response-panel" class="response-panel hidden">
-        <h2>Response</h2>
-        <pre id="response-output"></pre>
-      </section>
-    </main>
+        <section id="response-panel" class="response-panel hidden">
+          <h2>Response</h2>
+          <pre id="response-output"></pre>
+          <div id="response-meta" class="response-meta hidden">
+            <div id="meta-summary" class="meta-summary"></div>
+            <div class="meta-block hidden" id="meta-safety-block">
+              <h3>Safety Ratings</h3>
+              <pre id="meta-safety"></pre>
+            </div>
+            <div class="meta-block hidden" id="meta-feedback-block">
+              <h3>Prompt Feedback</h3>
+              <pre id="meta-feedback"></pre>
+            </div>
+            <div class="meta-block hidden" id="meta-citation-block">
+              <h3>Citation Metadata</h3>
+              <pre id="meta-citation"></pre>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
 
     <script>
-      const form = document.getElementById('llm-form');
+      const settingsForm = document.getElementById('llm-form');
+      const promptForm = document.getElementById('prompt-form');
+      const providerSelect = document.getElementById('provider-select');
+      const modelSelect = document.getElementById('model-select');
+      const streamToggle = document.getElementById('stream-toggle');
+      const apiKeysButton = document.getElementById('api-keys-button');
+      const apiKeysModal = document.getElementById('api-keys-modal');
+      const apiKeysClose = document.getElementById('api-keys-close');
+      const apiKeysCancel = document.getElementById('api-keys-cancel');
+      const apiKeysApply = document.getElementById('api-keys-apply');
+      const apiKeysForm = document.getElementById('api-keys-form');
       const responsePanel = document.getElementById('response-panel');
       const responseOutput = document.getElementById('response-output');
+      const responseMeta = document.getElementById('response-meta');
+      const metaSummary = document.getElementById('meta-summary');
+      const metaSafety = document.getElementById('meta-safety');
+      const metaFeedback = document.getElementById('meta-feedback');
+      const metaCitation = document.getElementById('meta-citation');
+      const metaSafetyBlock = document.getElementById('meta-safety-block');
+      const metaFeedbackBlock = document.getElementById('meta-feedback-block');
+      const metaCitationBlock = document.getElementById('meta-citation-block');
 
-      form.addEventListener('submit', async (event) => {
+      function resetResponseView(message) {
+        responseOutput.textContent = message || '';
+        metaSummary.textContent = '';
+        metaSafety.textContent = '';
+        metaFeedback.textContent = '';
+        metaCitation.textContent = '';
+        responseMeta.classList.add('hidden');
+        metaSafetyBlock.classList.add('hidden');
+        metaFeedbackBlock.classList.add('hidden');
+        metaCitationBlock.classList.add('hidden');
+      }
+
+      function prettyPrint(value) {
+        return JSON.stringify(value, null, 2);
+      }
+
+      function toStructuredError(value, fallbackCode = 'UNKNOWN_ERROR') {
+        if (value && typeof value === 'object') {
+          const code = value.error_code || value.code || null;
+          const message = value.error || value.message || null;
+          const raw = value.raw_error || null;
+          return { code, message, raw };
+        }
+
+        if (typeof value === 'string' && value.trim()) {
+          return { code: null, message: null, raw: value.trim() };
+        }
+
+        return { code: fallbackCode, message: 'Request failed', raw: null };
+      }
+
+      function formatErrorForDisplay(value) {
+        const { code, message, raw } = toStructuredError(value);
+        if (code && message) {
+          return `Code: ${code}\nError: ${message}`;
+        }
+        return raw || (message ? `Error: ${message}` : 'Request failed');
+      }
+
+      function openApiKeysModal() {
+        apiKeysModal.classList.remove('hidden');
+      }
+
+      function closeApiKeysModal() {
+        apiKeysModal.classList.add('hidden');
+      }
+
+      function renderMeta(result) {
+        const usage = result.usage || {};
+        const promptTokens = usage.prompt_tokens ?? 'N/A';
+        const completionTokens = usage.completion_tokens ?? 'N/A';
+        const totalTokens = usage.total_tokens ?? 'N/A';
+        const summaryItems = [
+          `finish reason: ${result.finish_reason || 'N/A'}`,
+          `prompt tokens: ${promptTokens}`,
+          `completion tokens: ${completionTokens}`,
+          `total tokens: ${totalTokens}`,
+        ];
+        metaSummary.textContent = `• ${summaryItems.join('  •  ')}`;
+
+        if (result.safety_ratings) {
+          metaSafety.textContent = prettyPrint(result.safety_ratings);
+          metaSafetyBlock.classList.remove('hidden');
+        }
+
+        if (result.prompt_feedback) {
+          metaFeedback.textContent = prettyPrint(result.prompt_feedback);
+          metaFeedbackBlock.classList.remove('hidden');
+        }
+
+        if (result.citation_metadata) {
+          metaCitation.textContent = prettyPrint(result.citation_metadata);
+          metaCitationBlock.classList.remove('hidden');
+        }
+
+        responseMeta.classList.remove('hidden');
+      }
+
+      async function handleStreamingResponse(response) {
+        if (!response.ok) {
+          let result = null;
+          try {
+            result = await response.json();
+          } catch (_) {
+            result = null;
+          }
+          throw toStructuredError(result, `HTTP_${response.status}`);
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) {
+            break;
+          }
+
+          buffer += decoder.decode(value, { stream: true });
+          const events = buffer.split('\n\n');
+          buffer = events.pop() || '';
+
+          for (const eventChunk of events) {
+            const dataLine = eventChunk
+              .split('\n')
+              .find((line) => line.startsWith('data: '));
+
+            if (!dataLine) {
+              continue;
+            }
+
+            const eventData = JSON.parse(dataLine.slice(6));
+            if (eventData.type === 'delta') {
+              responseOutput.textContent += eventData.text;
+            } else if (eventData.type === 'done') {
+              renderMeta(eventData.meta || {});
+            } else if (eventData.type === 'error') {
+              throw toStructuredError(eventData, 'STREAMING_ERROR');
+            }
+          }
+        }
+      }
+
+      async function loadModelsForProvider(provider) {
+        modelSelect.innerHTML = '<option value="">Loading models...</option>';
+        modelSelect.disabled = true;
+
+        try {
+          const response = await fetch(`/models?provider=${encodeURIComponent(provider)}`);
+          const result = await response.json();
+          const models = result.models || [];
+
+          if (!response.ok) {
+            throw new Error('Unable to load models');
+          }
+
+          if (!models.length) {
+            modelSelect.innerHTML = '<option value="">No models found</option>';
+            return;
+          }
+
+          modelSelect.innerHTML = models
+            .map((model, index) => `<option value="${model}"${index === 0 ? ' selected' : ''}>${model}</option>`)
+            .join('');
+        } catch (error) {
+          modelSelect.innerHTML = '<option value="">Failed to load models</option>';
+        } finally {
+          modelSelect.disabled = false;
+        }
+      }
+
+      providerSelect.addEventListener('change', () => {
+        loadModelsForProvider(providerSelect.value);
+      });
+
+      apiKeysButton.addEventListener('click', openApiKeysModal);
+      apiKeysClose.addEventListener('click', closeApiKeysModal);
+      apiKeysCancel.addEventListener('click', closeApiKeysModal);
+      apiKeysApply.addEventListener('click', closeApiKeysModal);
+
+      apiKeysModal.addEventListener('click', (event) => {
+        if (event.target === apiKeysModal) {
+          closeApiKeysModal();
+        }
+      });
+
+      loadModelsForProvider(providerSelect.value);
+
+      promptForm.addEventListener('submit', async (event) => {
         event.preventDefault();
 
-        const formData = new FormData(form);
-        const submitButton = form.querySelector('button[type="submit"]');
+        // Merge settings + prompts into one FormData
+        const formData = new FormData();
+        for (const [k, v] of new FormData(settingsForm)) formData.append(k, v);
+        for (const [k, v] of new FormData(apiKeysForm)) formData.append(k, v);
+        for (const [k, v] of new FormData(promptForm)) formData.append(k, v);
+
+        const submitButton = promptForm.querySelector('button[type="submit"]');
+        resetResponseView('');
+        responsePanel.classList.remove('hidden');
         submitButton.disabled = true;
         submitButton.textContent = 'Calling model...';
 
         try {
-          const response = await fetch('/generate', {
+          const endpoint = streamToggle.checked ? '/generate-stream' : '/generate';
+          const response = await fetch(endpoint, {
             method: 'POST',
             body: formData,
           });
 
+          if (streamToggle.checked) {
+            await handleStreamingResponse(response);
+            if (!responseOutput.textContent) {
+              responseOutput.textContent = 'No output returned.';
+            }
+            responsePanel.classList.remove('hidden');
+            return;
+          }
+
           const result = await response.json();
 
           if (!response.ok) {
-            throw new Error(result.error || 'Request failed');
+            throw toStructuredError(result, `HTTP_${response.status}`);
           }
 
           responseOutput.textContent = result.output || 'No output returned.';
+          renderMeta(result);
           responsePanel.classList.remove('hidden');
         } catch (error) {
-          responseOutput.textContent = error.message;
+          resetResponseView(formatErrorForDisplay(error));
           responsePanel.classList.remove('hidden');
         } finally {
           submitButton.disabled = false;
